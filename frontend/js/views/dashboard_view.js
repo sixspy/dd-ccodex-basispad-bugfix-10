@@ -27,9 +27,26 @@ window.DashboardView = {
         { label: "草稿费率", value: s.draft_funding ?? "-" },
         { label: "锁定结算", value: s.locked_settle_batches ?? "-" },
         { label: "官方结算", value: s.official_settle_batches ?? "-" },
+        { label: "委托成交账实不符", value: s.ticket_fill_mismatch ?? 0, warn: (s.ticket_fill_mismatch ?? 0) !== 0 },
+        { label: "假绿 filled 委托", value: s.ticket_fake_green ?? 0, warn: (s.ticket_fake_green ?? 0) !== 0 },
         { label: "钱包余额合计", value: (s.wallet_balance_sum ?? 0).toFixed?.(2) ?? s.wallet_balance_sum },
         { label: "合计未实现盈亏", value: (s.aggregate_upnl ?? 0).toFixed?.(2) ?? s.aggregate_upnl },
       ];
     }
-  }
+  },
+  template: `
+  <div>
+    <div class="panel">
+      <div class="grid">
+        <div class="kpi" v-for="k in cards" :key="k.label" :class="{ 'kpi-warn': k.warn }">
+          <div class="label">{{ k.label }}</div>
+          <div class="value">{{ k.value }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>产品骨架</h3>
+      <p class="meta">量化纸面台按永续标的与策略簿下单撮合，资金费率与标记价同源入账，结算封批与强平队列互锁。</p>
+    </div>
+  </div>`
 };

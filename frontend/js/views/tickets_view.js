@@ -53,14 +53,16 @@ window.TicketsView = {
       <div class="err" v-if="err">{{ err }}</div>
     </div>
     <div class="panel">
-      <h3>委托列表</h3>
+      <h3>委托列表（filled_qty 须等于成交合计，达量才 filled）</h3>
       <table>
-        <thead><tr><th>编码</th><th>簿</th><th>标的</th><th>方向</th><th>价格</th><th>数量</th><th>已成</th><th>状态</th><th>操作</th></tr></thead>
+        <thead><tr><th>编码</th><th>簿</th><th>标的</th><th>方向</th><th>价格</th><th>数量</th><th>已成(filled_qty)</th><th>成交表合计</th><th>笔数</th><th>状态</th><th>账实</th><th>操作</th></tr></thead>
         <tbody>
           <tr v-for="r in rows" :key="r.id">
             <td>{{ r.code }}</td><td>{{ r.sleeve_id }}</td><td>{{ r.instrument_id }}</td>
             <td>{{ r.side }}</td><td>{{ r.price }}</td><td>{{ r.qty }}</td><td>{{ r.filled_qty }}</td>
-            <td>{{ r.status }}</td>
+            <td>{{ r.fill_total }}</td><td>{{ r.fill_count }}</td>
+            <td><span class="tag" :class="r.status==='filled' ? 'ok' : (r.status==='partial' ? 'warn' : '')">{{ r.status }}</span></td>
+            <td><span class="tag" :class="r.accounted ? 'ok' : 'warn'">{{ r.accounted ? '一致' : '不符' }}</span></td>
             <td>
               <button class="btn secondary" v-if="r.status==='open'||r.status==='partial'" @click="match(r.id)">撮合</button>
               <button class="btn danger" v-if="r.status==='open'||r.status==='partial'" @click="cancel(r.id)">撤单</button>

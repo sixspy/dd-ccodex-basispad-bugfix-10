@@ -31,6 +31,15 @@ def summary(user=Depends(current_user)):
         official_settle = conn.execute(
             "SELECT COUNT(*) c FROM settle_batches WHERE official=1"
         ).fetchone()["c"]
+        # 〈累加修锚：部〉总览与成交表跨表对账：filled_qty 必须等于成交分段合计，
+        # 达量才 filled；账实不符计入告警，禁止看板假绿。
+        mismatched = conn.execute(
+            "SELECT COUNT(*) c FROM tickets t WHERE ABS(t.filled_qty - ("
+            " SELECT COALESCE(SUM(qty),0) FROM fills WHERE ticket_id=t.id)) > 1e-9"
+        ).fetchone()["c"]
+        fake_green = conn.execute(
+            "SELECT COUNT(*) c FROM tickets WHERE status='filled' AND filled_qty + 1e-9 < qty"
+        ).fetchone()["c"]
         wallet_bal = conn.execute("SELECT COALESCE(SUM(balance),0) s FROM wallets").fetchone()["s"]
         upnl = 0.0
         for p in conn.execute("SELECT * FROM positions WHERE qty != 0").fetchall():
@@ -50,4 +59,6 @@ def summary(user=Depends(current_user)):
             "official_settle_batches": official_settle,
             "wallet_balance_sum": wallet_bal,
             "aggregate_upnl": upnl,
+            "ticket_fill_mismatch": mismatched,
+            "ticket_fake_green": fake_green,
         }

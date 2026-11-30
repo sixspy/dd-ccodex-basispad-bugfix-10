@@ -12,12 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 os.environ.setdefault("BASISPAD_TEST", "1")
 
-# 使用临时库
-import db as dbmod
-
-dbmod.DB_PATH = ROOT / "data" / "test_app.db"
-if dbmod.DB_PATH.exists():
-    dbmod.DB_PATH.unlink()
+# 使用临时库（具体 DB_PATH 由 conftest 按测试文件隔离分配，此处仅保留导入）
+import db as dbmod  # noqa: E402,F401
 
 from app import app  # noqa: E402
 

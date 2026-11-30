@@ -26,7 +26,30 @@ class TicketBody(BaseModel):
     note: str = ""
 
 
-# BUGFIX-10 埋雷：未累加 filled_qty 仍显示已全部 filled 假绿
+def _fill_aggregates(conn) -> dict[int, dict]:
+    """〈累加修锚：部〉成交表为账实基准：按委托汇总分段成交量与笔数。"""
+    agg: dict[int, dict] = {}
+    for r in conn.execute(
+        "SELECT ticket_id, COALESCE(SUM(qty),0) AS fill_total, COUNT(*) AS fill_count"
+        " FROM fills WHERE ticket_id IS NOT NULL GROUP BY ticket_id"
+    ).fetchall():
+        agg[r["ticket_id"]] = {"fill_total": r["fill_total"], "fill_count": r["fill_count"]}
+    return agg
+
+
+def _reconcile(row: dict, agg: dict) -> dict:
+    """委托页对账：filled_qty 必须等于成交合计；未达量不得假绿 filled。"""
+    stat = agg.get(row["id"], {"fill_total": 0.0, "fill_count": 0})
+    row["fill_total"] = stat["fill_total"]
+    row["fill_count"] = stat["fill_count"]
+    row["accounted"] = abs(row["filled_qty"] - stat["fill_total"]) <= 1e-9
+    if not row["accounted"] or (row["status"] == "filled" and row["filled_qty"] + 1e-9 < row["qty"]):
+        # 写路径已修则不应到达；到达即账实不符，禁止静默渲染假绿
+        raise HTTPException(500, f"委托 {row.get('code')} 账实不符：filled_qty 与成交合计不一致或假绿 filled")
+    return row
+
+
+# BUGFIX-10 埋雷已修：委托页按成交表合计对账，未累加不得再被当成已全部 filled 假绿
 @router.get("")
 def list_tickets(status: str | None = None, sleeve_id: int | None = None, user=Depends(current_user)):
     sql = "SELECT * FROM tickets WHERE 1=1"
@@ -39,7 +62,8 @@ def list_tickets(status: str | None = None, sleeve_id: int | None = None, user=D
         args.append(sleeve_id)
     sql += " ORDER BY id DESC"
     with connect() as conn:
-        return [dict(r) for r in conn.execute(sql, args).fetchall()]
+        agg = _fill_aggregates(conn)
+        return [_reconcile(dict(r), agg) for r in conn.execute(sql, args).fetchall()]
 
 
 @router.get("/{tid}")
@@ -49,7 +73,14 @@ def get_ticket(tid: int, user=Depends(current_user)):
         if not row:
             raise HTTPException(404, "委托不存在")
         fills = [dict(r) for r in conn.execute("SELECT * FROM fills WHERE ticket_id=?", (tid,)).fetchall()]
-        return {**dict(row), "fills": fills}
+        data = dict(row)
+        data["fills"] = fills
+        data["fill_total"] = sum(f["qty"] for f in fills)
+        data["fill_count"] = len(fills)
+        data["accounted"] = abs(data["filled_qty"] - data["fill_total"]) <= 1e-9
+        if not data["accounted"] or (data["status"] == "filled" and data["filled_qty"] + 1e-9 < data["qty"]):
+            raise HTTPException(500, f"委托 {data.get('code')} 账实不符：filled_qty 与成交合计不一致或假绿 filled")
+        return data
 
 
 @router.post("")

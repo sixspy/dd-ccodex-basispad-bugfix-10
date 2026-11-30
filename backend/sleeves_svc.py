@@ -56,7 +56,24 @@ def get_sleeve(sid: int, user=Depends(current_user)):
         margin = row_to_dict(
             conn.execute("SELECT * FROM margin_states WHERE sleeve_id=?", (sid,)).fetchone()
         )
-        return {**dict(row), "positions": positions, "margin": margin}
+        # 〈累加修锚：部〉策略纸面簿页附委托进度与成交表合计，跨表账实
+        ticket_rows = conn.execute(
+            "SELECT id, code, qty, filled_qty, status FROM tickets WHERE sleeve_id=? ORDER BY id",
+            (sid,),
+        ).fetchall()
+        tickets_view = []
+        for t in ticket_rows:
+            fill_total = conn.execute(
+                "SELECT COALESCE(SUM(qty),0) s FROM fills WHERE ticket_id=?", (t["id"],)
+            ).fetchone()["s"]
+            tickets_view.append(
+                {
+                    **dict(t),
+                    "fill_total": fill_total,
+                    "accounted": abs(t["filled_qty"] - fill_total) <= 1e-9,
+                }
+            )
+        return {**dict(row), "positions": positions, "margin": margin, "tickets": tickets_view}
 
 
 @router.post("")
